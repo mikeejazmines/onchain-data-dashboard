@@ -1,0 +1,45 @@
+{
+  "name": "onchain-data-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Read-only Stablecoin Rails analytics dashboard: multi-chain supply, net flows, issuer specialization, transfer economics, and concentration (HHI) backed by a scheduled SQLite ETL pipeline.",
+  "license": "MIT",
+  "author": "Mikee Jazmines",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mikeejazmines/onchain-data-dashboard.git"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:cov": "vitest run --coverage",
+    "snapshot": "tsx scripts/snapshot.ts",
+    "snapshot:verify": "tsx scripts/verify-db.ts"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.4.1",
+    "next": "^15.3.3",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.8",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitest/coverage-v8": "^3.2.2",
+    "tailwindcss": "^4.1.8",
+    "tsx": "^4.20.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.2"
+  }
+}

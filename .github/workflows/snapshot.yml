@@ -1,0 +1,51 @@
+name: Daily Snapshot Refresh
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Pull multi-chain stablecoin and RPC snapshot
+        env:
+          RPC_URL_ETHEREUM: ${{ secrets.RPC_URL_ETHEREUM }}
+          RPC_URL_ARBITRUM: ${{ secrets.RPC_URL_ARBITRUM }}
+          RPC_URL_BASE: ${{ secrets.RPC_URL_BASE }}
+          RPC_URL_OPTIMISM: ${{ secrets.RPC_URL_OPTIMISM }}
+          RPC_URL_POLYGON: ${{ secrets.RPC_URL_POLYGON }}
+          RPC_URL_BSC: ${{ secrets.RPC_URL_BSC }}
+          RPC_URL_AVALANCHE: ${{ secrets.RPC_URL_AVALANCHE }}
+          RPC_URL_SOLANA: ${{ secrets.RPC_URL_SOLANA }}
+          RPC_URL_TRON: ${{ secrets.RPC_URL_TRON }}
+          RPC_URL_SUI: ${{ secrets.RPC_URL_SUI }}
+        run: npm run snapshot
+
+      - name: Verify SQLite snapshot integrity
+        run: npm run snapshot:verify
+
+      - name: Commit refreshed SQLite snapshot if changed
+        run: |
+          if git diff --quiet data/snapshots.db; then
+            echo "No snapshot changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/snapshots.db
+          git commit -m "chore(data): refresh daily stablecoin snapshot"
+          git push
