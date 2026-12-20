@@ -49,3 +49,9 @@ jobs:
           git add data/snapshots.db
           git commit -m "chore(data): refresh daily stablecoin snapshot"
           git push
+
+      - name: Trigger Vercel redeploy hook (optional)
+        if: ${{ secrets.VERCEL_DEPLOY_HOOK_URL != '' }}
+        env:
+          VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: curl -fsS -X POST "$VERCEL_DEPLOY_HOOK_URL" > /dev/null

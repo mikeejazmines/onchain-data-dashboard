@@ -2,7 +2,10 @@
 
 [![CI](https://github.com/mikeejazmines/onchain-data-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/mikeejazmines/onchain-data-dashboard/actions/workflows/ci.yml)
 [![Daily Snapshot](https://github.com/mikeejazmines/onchain-data-dashboard/actions/workflows/snapshot.yml/badge.svg)](https://github.com/mikeejazmines/onchain-data-dashboard/actions/workflows/snapshot.yml)
+[![Live Demo](https://img.shields.io/badge/demo-vercel-11161D.svg)](https://onchain-data-dashboard.vercel.app)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
+**Live demo:** [onchain-data-dashboard.vercel.app](https://onchain-data-dashboard.vercel.app) ([`/api/health`](https://onchain-data-dashboard.vercel.app/api/health) · [`/api/snapshot`](https://onchain-data-dashboard.vercel.app/api/snapshot))
 
 A read-only **Stablecoin Rails** analytics dashboard and scheduled SQLite ETL pipeline tracking multi-chain USD stablecoin supply, 30-day net flows, chain-by-issuer specialization, live RPC transfer economics, and issuer concentration (Herfindahl-Hirschman Index) across 10 major settlement networks.
 
