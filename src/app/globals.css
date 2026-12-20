@@ -1,35 +1,38 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #f6f7f9;
+  --bg-ink: #111722;
+  --bg-ink-elevated: #172030;
+  --border-ink: #263247;
+  --bg-paper: #f4f2ec;
   --bg-surface: #ffffff;
-  --bg-subtle: #eef1f5;
-  --border-hairline: #dce1e8;
-  --border-strong: #c4ccd6;
-  --ink-primary: #11161d;
-  --ink-secondary: #4a5565;
-  --ink-muted: #647082;
-  --accent: #1d4ed8;
-  --accent-hover: #1e40af;
-  --positive: #0f766e;
-  --negative: #b91c1c;
-  --issuer-usdt: #0f766e;
-  --issuer-usdc: #1d4ed8;
-  --issuer-sky: #b45309;
-  --issuer-usde: #4f46e5;
-  --issuer-other: #94a3b8;
+  --bg-subtle: #ebe7de;
+  --border-hairline: #ddd8cc;
+  --border-strong: #c5bfb1;
+  --ink-primary: #141923;
+  --ink-secondary: #485262;
+  --ink-muted: #646e7d;
+  --accent: #1b4fd8;
+  --accent-hover: #163fb0;
+  --positive: #0d6e64;
+  --negative: #b42318;
+  --issuer-usdt: #0d6e64;
+  --issuer-usdc: #1b4fd8;
+  --issuer-sky: #c2571a;
+  --issuer-usde: #5b3e96;
+  --issuer-other: #8e98a8;
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
-    background-color: var(--bg-canvas);
+    background-color: var(--bg-paper);
     color: var(--ink-primary);
   }
 
   body {
     font-family: var(--font-plex-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background-color: var(--bg-canvas);
+    background-color: var(--bg-paper);
     color: var(--ink-primary);
     font-size: 14px;
     line-height: 1.55;
@@ -37,12 +40,16 @@
   }
 }
 
+.font-editorial {
+  font-family: var(--font-source-serif), Georgia, "Times New Roman", serif;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
 .font-mono-meta {
-  font-family: var(--font-plex-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @media (prefers-reduced-motion: reduce) {

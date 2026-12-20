@@ -1,30 +1,42 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { formatBps, formatFeeUsd } from "@/lib/format";
+import { formatFeeUsd } from "@/lib/format";
 import type { TransferCostRow } from "@/lib/schemas";
 import { SegmentedControl } from "./SegmentedControl";
 
 type ScaleMode = "log" | "linear";
-type UnitMode = "usd" | "bps";
+type TransferAmountKey = "25" | "100" | "1000" | "10000";
 
 const SCALE_OPTIONS = [
   { value: "log", label: "Log scale" },
   { value: "linear", label: "Linear scale" },
 ] as const;
 
-const UNIT_OPTIONS = [
-  { value: "usd", label: "USD fee" },
-  { value: "bps", label: "% of $100 (bps)" },
+const AMOUNT_OPTIONS = [
+  { value: "25", label: "$25" },
+  { value: "100", label: "$100" },
+  { value: "1000", label: "$1,000" },
+  { value: "10000", label: "$10,000" },
 ] as const;
 
 interface TransferCostChartProps {
   transferCosts: TransferCostRow[];
 }
 
+function formatDragPct(feeUsd: number, amountUsd: number): string {
+  const pct = (feeUsd / amountUsd) * 100;
+  if (pct >= 0.1) return `${pct.toFixed(2)}%`;
+  if (pct >= 0.001) return `${pct.toFixed(4)}%`;
+  return "<0.001%";
+}
+
 export function TransferCostChart({ transferCosts }: TransferCostChartProps) {
   const [scale, setScale] = useState<ScaleMode>("log");
-  const [unit, setUnit] = useState<UnitMode>("usd");
+  const [amountKey, setAmountKey] = useState<TransferAmountKey>("100");
+  const [hoveredSlug, setHoveredSlug] = useState<string | null>(null);
+
+  const transferAmount = Number(amountKey);
 
   const sorted = useMemo(() => {
     return [...transferCosts].sort((a, b) => {
@@ -42,133 +54,269 @@ export function TransferCostChart({ transferCosts }: TransferCostChartProps) {
     [sorted]
   );
 
-  const maxFee = Math.max(...validFees, 0.01);
-  const minLogFloor = Math.min(...validFees, 0.00005) / 2;
+  const maxFee = Math.max(...validFees, 0.05);
 
-  function computeBarWidthPct(feeUsd: number | null): number {
-    if (feeUsd === null || feeUsd <= 0) return 0;
+  // SVG lollipop geometry
+  const rowH = 38;
+  const padL = 112;
+  const padR = 148;
+  const padT = 26;
+  const padB = 34;
+  const svgW = 860;
+  const plotW = svgW - padL - padR;
+  const svgH = padT + sorted.length * rowH + padB;
+
+  const logMin = -4.3; // ~$0.00005
+  const logMax = Math.max(0.5, Math.ceil(Math.log10(maxFee) * 2) / 2);
+
+  const xForFee = (feeUsd: number) => {
     if (scale === "linear") {
-      return Math.max((feeUsd / maxFee) * 100, 1.5);
+      return padL + (Math.min(feeUsd, maxFee) / maxFee) * plotW;
     }
-    const logMin = Math.log10(minLogFloor);
-    const logMax = Math.log10(maxFee);
-    const ratio = (Math.log10(feeUsd) - logMin) / Math.max(logMax - logMin, 0.01);
-    return Math.max(Math.min(ratio * 100, 100), 3);
-  }
+    const lv = Math.log10(Math.max(feeUsd, 10 ** logMin));
+    const ratio = (lv - logMin) / Math.max(logMax - logMin, 0.5);
+    return padL + Math.max(0, Math.min(1, ratio)) * plotW;
+  };
+
+  const gridTicks = useMemo(() => {
+    if (scale === "log") {
+      return [0.0001, 0.001, 0.01, 0.1, 1, 10].filter(
+        (v) => Math.log10(v) >= logMin && Math.log10(v) <= logMax + 0.05
+      );
+    }
+    return [0, 0.25, 0.5, 0.75, 1].map((t) => t * maxFee);
+  }, [scale, logMax, maxFee]);
+
+  const activeRow =
+    sorted.find((r) => r.chainSlug === hoveredSlug) ??
+    sorted[sorted.length - 1] ??
+    null;
 
   return (
     <section
       id="costs"
-      className="scroll-mt-20 border-t border-[#dce1e8] pt-8"
+      className="scroll-mt-20"
       aria-labelledby="costs-heading"
     >
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div className="max-w-[62ch]">
-          <h2
-            id="costs-heading"
-            className="text-[20px] font-semibold tracking-[-0.015em] text-[#11161d]"
+      <div className="border-t-2 border-[#111722] bg-white shadow-[0_1px_3px_rgba(17,23,34,0.05)]">
+        <div className="flex flex-col gap-4 border-b border-[#e6e2d8] px-5 py-5 md:flex-row md:items-end md:justify-between">
+          <div className="max-w-[60ch]">
+            <h2
+              id="costs-heading"
+              className="font-editorial text-[24px] leading-tight font-semibold tracking-[-0.015em] text-[#141923]"
+            >
+              Transfer fee economics across rails
+            </h2>
+            <p className="mt-1.5 text-[14px] text-[#485262]">
+              Live RPC-observed cost for one standard USD stablecoin transfer,
+              sorted cheapest to priciest. Adjust transfer size to compare fee drag
+              as a share of payment value.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <SegmentedControl
+              ariaLabel="Transfer amount"
+              options={AMOUNT_OPTIONS}
+              value={amountKey}
+              onChange={setAmountKey}
+            />
+            <SegmentedControl
+              ariaLabel="Chart scale"
+              options={SCALE_OPTIONS}
+              value={scale}
+              onChange={setScale}
+            />
+          </div>
+        </div>
+
+        <div className="overflow-x-auto px-3 py-4 sm:px-5">
+          <svg
+            viewBox={`0 0 ${svgW} ${svgH}`}
+            className="block w-full min-w-[640px] select-none"
+            role="img"
+            aria-label={`Horizontal lollipop chart showing estimated USD stablecoin transfer fees across ${sorted.length} chains`}
           >
-            Cost to send $100 across settlement rails
-          </h2>
-          <p className="mt-1 text-[14px] text-[#4a5565]">
-            Estimated fee for one standard USD stablecoin transfer from live RPC
-            gas snapshots. Log scale reveals sub-cent L2 and Alt-VM spread alongside
-            higher-fee rails.
-          </p>
-        </div>
+            {/* Vertical gridlines & axis labels */}
+            {gridTicks.map((tick, idx) => {
+              const x = xForFee(tick);
+              const label =
+                tick === 0
+                  ? "$0"
+                  : tick >= 1
+                    ? `$${tick.toFixed(tick >= 2 ? 0 : 2)}`
+                    : tick >= 0.01
+                      ? `$${tick.toFixed(2)}`
+                      : `$${tick}`;
+              return (
+                <g key={idx}>
+                  <line
+                    x1={x}
+                    x2={x}
+                    y1={padT - 8}
+                    y2={svgH - padB + 4}
+                    stroke={idx === 0 ? "#c5bfb1" : "#ece8df"}
+                    strokeWidth="1"
+                  />
+                  <text
+                    x={x}
+                    y={svgH - 12}
+                    textAnchor="middle"
+                    fontSize="11"
+                    fill="#646e7d"
+                    className="tabular-nums"
+                  >
+                    {label}
+                  </text>
+                </g>
+              );
+            })}
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <SegmentedControl
-            ariaLabel="Chart scale"
-            options={SCALE_OPTIONS}
-            value={scale}
-            onChange={setScale}
-          />
-          <SegmentedControl
-            ariaLabel="Fee display unit"
-            options={UNIT_OPTIONS}
-            value={unit}
-            onChange={setUnit}
-          />
-        </div>
-      </div>
+            {/* Column headers */}
+            <text
+              x={padL - 12}
+              y={14}
+              textAnchor="end"
+              fontSize="11.5"
+              fontWeight="600"
+              fill="#485262"
+            >
+              Rail
+            </text>
+            <text
+              x={svgW - 8}
+              y={14}
+              textAnchor="end"
+              fontSize="11.5"
+              fontWeight="600"
+              fill="#485262"
+            >
+              Fee · % of ${transferAmount.toLocaleString("en-US")}
+            </text>
 
-      <div className="mt-5 border border-[#dce1e8] bg-white">
-        <div className="divide-y divide-[#eef1f5]">
-          {sorted.map((row) => {
-            const widthPct = computeBarWidthPct(row.estimatedFeeUsd);
-            const isOutlier =
-              row.estimatedFeeUsd !== null && row.estimatedFeeUsd >= 0.25;
-            const isUnavailable = row.estimatedFeeUsd === null;
+            {/* Lollipop rows */}
+            {sorted.map((row, idx) => {
+              const cy = padT + idx * rowH + rowH / 2;
+              const isSelected = activeRow?.chainSlug === row.chainSlug;
+              const isOutlier =
+                row.estimatedFeeUsd !== null && row.estimatedFeeUsd >= 0.25;
+              const color =
+                row.status === "stale"
+                  ? "#8e98a8"
+                  : isOutlier
+                    ? "#c2571a"
+                    : "#1b4fd8";
 
-            return (
-              <div
-                key={row.chainSlug}
-                className="grid grid-cols-1 gap-2 px-4 py-3 sm:grid-cols-[150px_1fr_190px] sm:items-center sm:gap-4"
-              >
-                <div className="flex items-baseline justify-between sm:block">
-                  <div className="font-medium text-[#11161d]">
+              const endX =
+                row.estimatedFeeUsd !== null
+                  ? xForFee(row.estimatedFeeUsd)
+                  : padL;
+
+              return (
+                <g
+                  key={row.chainSlug}
+                  className="cursor-pointer"
+                  onMouseEnter={() => setHoveredSlug(row.chainSlug)}
+                  onClick={() => setHoveredSlug(row.chainSlug)}
+                >
+                  <rect
+                    x={0}
+                    y={cy - rowH / 2}
+                    width={svgW}
+                    height={rowH}
+                    fill={isSelected ? "#f5f2eb" : idx % 2 === 1 ? "#fcfbf9" : "transparent"}
+                  />
+
+                  <text
+                    x={padL - 12}
+                    y={cy + 4}
+                    textAnchor="end"
+                    fontSize="13"
+                    fontWeight={isSelected ? "600" : "500"}
+                    fill="#141923"
+                  >
                     {row.chainName}
-                  </div>
-                  <div className="tabular-nums text-[13px] text-[#647082]">
-                    {row.gasPriceRaw !== null
-                      ? `${row.gasPriceRaw < 1 ? row.gasPriceRaw.toFixed(4) : row.gasPriceRaw.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${row.gasUnitLabel}`
-                      : "RPC unavailable"}
-                  </div>
-                </div>
+                  </text>
 
-                <div className="flex items-center gap-3">
-                  <div className="h-[14px] flex-1 bg-[#f3f5f8]">
-                    {!isUnavailable && (
-                      <div
-                        className={`h-full transition-[width] duration-200 ${
-                          row.status === "stale"
-                            ? "bg-[#94a3b8]"
-                            : isOutlier
-                              ? "bg-[#b45309]"
-                              : "bg-[#1d4ed8]"
-                        }`}
-                        style={{ width: `${widthPct}%` }}
-                      />
-                    )}
-                  </div>
-                </div>
-
-                <div className="tabular-nums flex items-baseline justify-between text-[14px] sm:justify-end sm:gap-3">
-                  {isUnavailable ? (
-                    <span className="text-[13px] font-medium text-[#b91c1c]">
-                      Unavailable (RPC error)
-                    </span>
-                  ) : (
+                  {row.estimatedFeeUsd !== null ? (
                     <>
-                      <span className="font-semibold text-[#11161d]">
-                        {unit === "usd"
-                          ? formatFeeUsd(row.estimatedFeeUsd!)
-                          : formatBps(row.costPer100UsdBps)}
-                      </span>
-                      <span className="text-[13px] text-[#647082]">
-                        {unit === "usd"
-                          ? formatBps(row.costPer100UsdBps)
-                          : formatFeeUsd(row.estimatedFeeUsd!)}
-                      </span>
-                      {row.status === "stale" && (
-                        <span className="text-[13px] font-medium text-[#b45309]">
-                          stale
-                        </span>
-                      )}
+                      <line
+                        x1={padL}
+                        x2={endX}
+                        y1={cy}
+                        y2={cy}
+                        stroke={color}
+                        strokeWidth={isSelected ? "3" : "2"}
+                        strokeOpacity="0.85"
+                      />
+                      <circle
+                        cx={endX}
+                        cy={cy}
+                        r={isSelected ? "6.5" : "5.5"}
+                        fill={color}
+                        stroke="#ffffff"
+                        strokeWidth="1.5"
+                      />
+                      <text
+                        x={svgW - 8}
+                        y={cy + 4}
+                        textAnchor="end"
+                        fontSize="13"
+                        className="tabular-nums"
+                      >
+                        <tspan fontWeight="600" fill="#141923">
+                          {formatFeeUsd(row.estimatedFeeUsd)}
+                        </tspan>
+                        <tspan fill="#646e7d">
+                          {"  "}
+                          {formatDragPct(row.estimatedFeeUsd, transferAmount)}
+                        </tspan>
+                      </text>
                     </>
+                  ) : (
+                    <text
+                      x={padL + 10}
+                      y={cy + 4}
+                      fontSize="12.5"
+                      fill="#b42318"
+                    >
+                      RPC unavailable
+                    </text>
                   )}
-                </div>
-              </div>
-            );
-          })}
+                </g>
+              );
+            })}
+          </svg>
         </div>
 
-        <div className="border-t border-[#dce1e8] bg-[#f8f9fb] px-4 py-2.5 text-[13px] text-[#4a5565]">
-          Transfer cost estimates use live chain gas parameters and native token
-          spot prices. Tron reflects unstaked TRX energy burn (wallets with staked
-          energy pay near zero); EVM L2 rows measure L2 execution gas and omit L1
-          blob posting variance.
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e6e2d8] bg-[#f8f6f1] px-5 py-3 text-[13px] text-[#485262]">
+          <div>
+            {activeRow && activeRow.estimatedFeeUsd !== null ? (
+              <>
+                <strong className="font-semibold text-[#141923]">
+                  {activeRow.chainName}
+                </strong>{" "}
+                observed at{" "}
+                <span className="tabular-nums font-medium text-[#141923]">
+                  {activeRow.gasPriceRaw !== null
+                    ? `${activeRow.gasPriceRaw < 1 ? activeRow.gasPriceRaw.toFixed(4) : activeRow.gasPriceRaw.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${activeRow.gasUnitLabel}`
+                    : "n/a"}
+                </span>{" "}
+                ({activeRow.nativeSymbol} spot:{" "}
+                <span className="tabular-nums">
+                  {activeRow.nativePriceUsd !== null
+                    ? `$${activeRow.nativePriceUsd.toLocaleString("en-US", { maximumFractionDigits: 2 })}`
+                    : "n/a"}
+                </span>
+                , {activeRow.rpcSource} RPC).
+              </>
+            ) : (
+              "Hover any rail to inspect live gas parameters and native token spot price."
+            )}
+          </div>
+          <div className="text-[#646e7d]">
+            Tron reflects unstaked energy burn; L2 rows measure execution gas.
+          </div>
         </div>
       </div>
     </section>

@@ -36,14 +36,14 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
 
   const width = 920;
   const padLeft = 56;
-  const padRight = 20;
+  const padRight = 68;
   const plotWidth = width - padLeft - padRight;
 
-  const topHeight = 220;
-  const topPadY = 14;
+  const topHeight = 230;
+  const topPadY = 16;
   const topPlotHeight = topHeight - topPadY * 2;
 
-  const hhiHeight = 140;
+  const hhiHeight = 150;
   const hhiPadTop = 18;
   const hhiPadBottom = 26;
   const hhiPlotHeight = hhiHeight - hhiPadTop - hhiPadBottom;
@@ -55,9 +55,9 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
 
   const hhiDomain = useMemo(() => {
     const values = history.map((p) => p.hhi);
-    const minVal = Math.min(...values, 2500);
+    const minVal = Math.min(...values, 2200);
     const maxVal = Math.max(...values, 5000);
-    const lo = Math.max(0, Math.floor((minVal - 250) / 500) * 500);
+    const lo = Math.max(0, Math.floor((minVal - 200) / 500) * 500);
     const hi = Math.min(10_000, Math.ceil((maxVal + 250) / 500) * 500);
     return { min: lo, max: Math.max(hi, lo + 1000) };
   }, [history]);
@@ -65,8 +65,8 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
   const xFor = (i: number) =>
     count <= 1 ? padLeft : padLeft + (i / (count - 1)) * plotWidth;
 
-  const stackedPaths = useMemo(() => {
-    if (count === 0) return [];
+  const { stackedPaths, rightLabels } = useMemo(() => {
+    if (count === 0) return { stackedPaths: [], rightLabels: [] };
     const cumulative: number[][] = Array.from({ length: count }, () => [0]);
 
     for (let i = 0; i < count; i++) {
@@ -89,7 +89,8 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
     const yFor = (v: number) =>
       topPadY + topPlotHeight - (Math.min(v, yMax) / yMax) * topPlotHeight;
 
-    return SERIES_KEYS.map((series, sIdx) => {
+    const lastIdx = count - 1;
+    const paths = SERIES_KEYS.map((series, sIdx) => {
       const upperPoints = history.map(
         (_, i) => `${xFor(i).toFixed(1)},${yFor(cumulative[i][sIdx + 1]).toFixed(1)}`
       );
@@ -101,6 +102,21 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
         d: `M ${upperPoints.join(" L ")} L ${lowerPoints.join(" L ")} Z`,
       };
     });
+
+    const labels = SERIES_KEYS.map((series, sIdx) => {
+      const loY = yFor(cumulative[lastIdx][sIdx]);
+      const hiY = yFor(cumulative[lastIdx][sIdx + 1]);
+      const bandHeight = Math.abs(loY - hiY);
+      return {
+        key: series.key,
+        label: series.label,
+        color: series.color,
+        y: (loY + hiY) / 2 + 4,
+        show: bandHeight >= 14,
+      };
+    });
+
+    return { stackedPaths: paths, rightLabels: labels };
   }, [history, count, mode, maxTotalSupply, plotWidth, topPlotHeight]);
 
   const hhiYFor = (v: number) =>
@@ -120,11 +136,15 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
 
   const xTickIndices = useMemo(() => {
     if (count <= 1) return [0];
-    const step = Math.max(1, Math.floor((count - 1) / 4));
-    const indices: number[] = [];
-    for (let i = 0; i < count - 1; i += step) indices.push(i);
-    if (indices[indices.length - 1] !== count - 1) indices.push(count - 1);
-    return indices;
+    const last = count - 1;
+    const raw = [
+      0,
+      Math.round(last * 0.25),
+      Math.round(last * 0.5),
+      Math.round(last * 0.75),
+      last,
+    ];
+    return [...new Set(raw)];
   }, [count]);
 
   function handlePointerMove(e: React.MouseEvent<SVGSVGElement>) {
@@ -147,47 +167,47 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
   return (
     <section
       id="concentration"
-      className="scroll-mt-20 border-t border-[#dce1e8] pt-8"
+      className="scroll-mt-20"
       aria-labelledby="concentration-heading"
     >
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div className="max-w-[62ch]">
-          <h2
-            id="concentration-heading"
-            className="text-[20px] font-semibold tracking-[-0.015em] text-[#11161d]"
-          >
-            Issuer market share and concentration (90 days)
-          </h2>
-          <p className="mt-1 text-[14px] text-[#4a5565]">
-            Global USD stablecoin supply composition paired with the daily
-            Herfindahl-Hirschman Index (HHI). Hover or drag across either panel to
-            inspect a specific day.
-          </p>
+      <div className="border-t-2 border-[#111722] bg-white shadow-[0_1px_3px_rgba(17,23,34,0.05)]">
+        <div className="flex flex-col gap-4 border-b border-[#e6e2d8] px-5 py-5 md:flex-row md:items-end md:justify-between">
+          <div className="max-w-[60ch]">
+            <h2
+              id="concentration-heading"
+              className="font-editorial text-[24px] leading-tight font-semibold tracking-[-0.015em] text-[#141923]"
+            >
+              Issuer market share and concentration (90 days)
+            </h2>
+            <p className="mt-1.5 text-[14px] text-[#485262]">
+              Global USD stablecoin composition paired with the daily
+              Herfindahl-Hirschman Index (HHI). Scrub across either panel to
+              inspect historical daily concentration.
+            </p>
+          </div>
+
+          <SegmentedControl
+            ariaLabel="Historical stacked area mode"
+            options={AREA_OPTIONS}
+            value={mode}
+            onChange={setMode}
+          />
         </div>
 
-        <SegmentedControl
-          ariaLabel="Historical stacked area mode"
-          options={AREA_OPTIONS}
-          value={mode}
-          onChange={setMode}
-        />
-      </div>
-
-      <div className="mt-5 border border-[#dce1e8] bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-[#dce1e8] bg-[#f8f9fb] px-4 py-2.5 text-[13px]">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-[#e6e2d8] bg-[#f8f6f1] px-5 py-3 text-[13px]">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span className="tabular-nums font-semibold text-[#11161d]">
+            <span className="tabular-nums font-semibold text-[#141923]">
               {activePoint.date}
             </span>
-            <span className="tabular-nums text-[#4a5565]">
+            <span className="tabular-nums text-[#485262]">
               Total:{" "}
-              <strong className="font-semibold text-[#11161d]">
+              <strong className="font-semibold text-[#141923]">
                 {formatUsdCompact(activePoint.totalSupplyUsd)}
               </strong>
             </span>
-            <span className="tabular-nums text-[#4a5565]">
+            <span className="tabular-nums text-[#485262]">
               HHI:{" "}
-              <strong className="font-semibold text-[#11161d]">
+              <strong className="font-semibold text-[#141923]">
                 {Math.round(activePoint.hhi).toLocaleString("en-US")}
               </strong>{" "}
               ({classifyHhi(activePoint.hhi)})
@@ -204,7 +224,7 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
               return (
                 <span
                   key={s.key}
-                  className="inline-flex items-center gap-1.5 text-[#4a5565]"
+                  className="inline-flex items-center gap-1.5 text-[#485262]"
                 >
                   <span
                     className="inline-block h-2.5 w-2.5"
@@ -212,7 +232,7 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
                     aria-hidden="true"
                   />
                   <span>{s.label}</span>
-                  <span className="tabular-nums font-medium text-[#11161d]">
+                  <span className="tabular-nums font-medium text-[#141923]">
                     {mode === "share"
                       ? formatPct(pct, 1)
                       : formatUsdCompact(val)}
@@ -245,7 +265,7 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
                     x2={width - padRight}
                     y1={y}
                     y2={y}
-                    stroke="#eef1f5"
+                    stroke="#ece8df"
                     strokeWidth="1"
                   />
                   <text
@@ -253,7 +273,7 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
                     y={y + 4}
                     textAnchor="end"
                     fontSize="11"
-                    fill="#647082"
+                    fill="#646e7d"
                     className="tabular-nums"
                   >
                     {label}
@@ -267,31 +287,47 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
                 key={s.key}
                 d={s.d}
                 fill={s.color}
-                fillOpacity="0.88"
+                fillOpacity="0.9"
                 stroke="#ffffff"
-                strokeWidth="0.6"
+                strokeWidth="0.7"
               />
             ))}
+
+            {/* Right-edge direct labels */}
+            {rightLabels
+              .filter((l) => l.show)
+              .map((l) => (
+                <text
+                  key={l.key}
+                  x={width - padRight + 8}
+                  y={l.y}
+                  fontSize="11.5"
+                  fontWeight="600"
+                  fill={l.color}
+                >
+                  {l.label}
+                </text>
+              ))}
 
             <line
               x1={activeX}
               x2={activeX}
               y1={topPadY}
               y2={topPadY + topPlotHeight}
-              stroke="#11161d"
+              stroke="#111722"
               strokeWidth="1.25"
               strokeDasharray="3 3"
             />
           </svg>
         </div>
 
-        <div className="border-t border-[#eef1f5] px-2 pt-2 pb-3 sm:px-4">
-          <div className="mb-1 flex items-center justify-between px-1 text-[13px] text-[#4a5565]">
-            <span className="font-medium text-[#11161d]">
+        <div className="border-t border-[#ece8df] px-2 pt-3 pb-4 sm:px-4">
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2 px-1 text-[13px] text-[#485262]">
+            <span className="font-semibold text-[#141923]">
               Herfindahl-Hirschman Index (0 to 10,000)
             </span>
-            <span className="text-[#647082]">
-              Dashed rule: 2,500 highly concentrated threshold
+            <span className="text-[#646e7d]">
+              Shaded zone: 2,500+ highly concentrated (DOJ/FTC standard)
             </span>
           </div>
 
@@ -303,6 +339,17 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
             onMouseMove={handlePointerMove}
             onMouseLeave={() => setHoverIdx(null)}
           >
+            {showThreshold && (
+              <rect
+                x={padLeft}
+                y={hhiPadTop}
+                width={plotWidth}
+                height={Math.max(0, thresholdY - hhiPadTop)}
+                fill="#c2571a"
+                fillOpacity="0.06"
+              />
+            )}
+
             {[0, 0.5, 1].map((t) => {
               const v = hhiDomain.min + t * (hhiDomain.max - hhiDomain.min);
               const y = hhiYFor(v);
@@ -313,7 +360,7 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
                     x2={width - padRight}
                     y1={y}
                     y2={y}
-                    stroke="#eef1f5"
+                    stroke="#ece8df"
                     strokeWidth="1"
                   />
                   <text
@@ -321,7 +368,7 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
                     y={y + 4}
                     textAnchor="end"
                     fontSize="11"
-                    fill="#647082"
+                    fill="#646e7d"
                     className="tabular-nums"
                   >
                     {Math.round(v).toLocaleString("en-US")}
@@ -337,16 +384,16 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
                   x2={width - padRight}
                   y1={thresholdY}
                   y2={thresholdY}
-                  stroke="#b45309"
-                  strokeWidth="1"
+                  stroke="#c2571a"
+                  strokeWidth="1.2"
                   strokeDasharray="4 4"
                 />
                 <text
-                  x={width - padRight}
-                  y={thresholdY - 4}
-                  textAnchor="end"
+                  x={width - padRight + 8}
+                  y={thresholdY + 4}
                   fontSize="11"
-                  fill="#b45309"
+                  fontWeight="600"
+                  fill="#c2571a"
                 >
                   2,500
                 </text>
@@ -356,8 +403,8 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
             <path
               d={hhiLinePath}
               fill="none"
-              stroke="#11161d"
-              strokeWidth="2"
+              stroke="#111722"
+              strokeWidth="2.25"
               strokeLinejoin="round"
             />
 
@@ -366,17 +413,17 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
               x2={activeX}
               y1={hhiPadTop}
               y2={hhiPadTop + hhiPlotHeight}
-              stroke="#11161d"
+              stroke="#111722"
               strokeWidth="1.25"
               strokeDasharray="3 3"
             />
             <circle
               cx={activeX}
               cy={hhiYFor(activePoint.hhi)}
-              r="4"
-              fill="#1d4ed8"
+              r="4.5"
+              fill="#1b4fd8"
               stroke="#ffffff"
-              strokeWidth="1.5"
+              strokeWidth="1.75"
             />
 
             {xTickIndices.map((idx) => (
@@ -392,7 +439,7 @@ export function ConcentrationChart({ history }: ConcentrationChartProps) {
                       : "middle"
                 }
                 fontSize="11"
-                fill="#647082"
+                fill="#646e7d"
                 className="tabular-nums"
               >
                 {history[idx].date.slice(5)}
