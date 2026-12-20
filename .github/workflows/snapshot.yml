@@ -51,7 +51,11 @@ jobs:
           git push
 
       - name: Trigger Vercel redeploy hook (optional)
-        if: ${{ secrets.VERCEL_DEPLOY_HOOK_URL != '' }}
         env:
           VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
-        run: curl -fsS -X POST "$VERCEL_DEPLOY_HOOK_URL" > /dev/null
+        run: |
+          if [ -n "$VERCEL_DEPLOY_HOOK_URL" ]; then
+            curl -fsS -X POST "$VERCEL_DEPLOY_HOOK_URL" > /dev/null
+          else
+            echo "No VERCEL_DEPLOY_HOOK_URL secret set; skipping hook trigger."
+          fi
